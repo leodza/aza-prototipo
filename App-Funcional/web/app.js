@@ -246,6 +246,11 @@ async function cargarDashboard() {
     $("kpi-sin").textContent = k.sin_receta;
     $("kpi-sin-d").textContent = k.alarmas + " alarmas pendientes";
 
+        if (!d.ultima) {
+      $("banner-ultima").innerHTML = "<strong>Sin inspecciones registradas en el turno.</strong> " +
+        "Cuando llegue la primera medición va a aparecer acá.";
+      $("banner-ultima").className = "banner";
+    }
     if (d.ultima) {
       const u = d.ultima;
       $("banner-ultima").innerHTML = `<strong>Última inspección:</strong> ${fecha(u.fecha_hora)} ·
@@ -442,7 +447,7 @@ const GRADOS_POR_M_MIN = 2.8;
 
 function velocidadManual(valor) {
   const v = Math.max(4, Math.min(30, Number(valor) || 12));
-  const slider = sim-velocidad;
+  const slider = $("sim-velocidad");
   if (slider) slider.value = v;
   actualizarVelocidad('numero');
 }

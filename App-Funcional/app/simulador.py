@@ -76,6 +76,15 @@ def calcular_objetivo(centro: float, ancho_banda: float, velocidad: float,
 # --------------------------------------------------------------------------- #
 # análisis (pipeline real o respaldo interno)
 # --------------------------------------------------------------------------- #
+def origen_pipeline() -> str:
+    """De dónde sale la medición. Carga el pipeline si todavía no se usó."""
+    try:
+        _cargar_pipeline()
+    except Exception:                  # noqa: BLE001
+        pass
+    return _origen_pipeline
+
+
 def _cargar_pipeline():
     global _analizador, _origen_pipeline
     if _analizador is not None:

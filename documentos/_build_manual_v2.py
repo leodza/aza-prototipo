@@ -262,6 +262,8 @@ tabla(["Dato", "Detalle"],
                   "Daniel Paredes (frontend · QA)"],
        ["Docente", "Armin Vladimir Brun Rüth"],
        ["Aplicación local", "http://127.0.0.1:8000"],
+       ["Publicado en AWS", "http://184.73.43.13:8000 (aplicación)\n"
+                            "http://184.73.43.13:8081 (visor de la base)"],
        ["Repositorio", "https://github.com/leodza/aza-prototipo"],
        ["Versión del manual", "2.0 — diciembre de 2026"]],
       anchos=[4.6, 11.6], fuente=9.5)

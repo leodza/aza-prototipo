@@ -418,7 +418,7 @@ def health():
     with db.SesionLocal() as s:
         n = s.scalar(select(func.count()).select_from(db.Inspeccion)) or 0
     motor_base = "PostgreSQL" if "postgres" in str(db.URL) else "SQLite local"
-    return {"estado": "ok", "inspecciones": n, "motor": simulador._origen_pipeline,
+    return {"estado": "ok", "inspecciones": n, "motor": simulador.origen_pipeline(),
             "base": motor_base, "almacen": almacenamiento.descripcion(),
             "objetos": almacenamiento.contar_objetos()}
 
