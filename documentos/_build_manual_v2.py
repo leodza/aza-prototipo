@@ -483,6 +483,30 @@ vinetas([
      "el centro de tolerancia."),
 ])
 
+doc.add_heading("Corrida de trefilado en vivo", level=2)
+figura("76_en_vivo_corregido.png", "Corrida en vivo: el ángulo arrancó fuera de rango, el "
+       "sistema indicó cuánto bajar la velocidad y la medición volvió a la tolerancia.")
+
+p("Una sola captura no alcanza para decidir: en la planta el material pasa durante minutos y "
+  "el operador corrige sobre la marcha. Esta pantalla reproduce ese ciclo completo. Se elige "
+  "la receta y la duración (de 30 segundos a 4 minutos) y la aplicación toma una captura real "
+  "cada dos, tres o cinco segundos.", align="j")
+
+vinetas([
+    ("Mientras corre. ", "Se ve el ángulo de la última captura, la franja de tolerancia, el "
+     "tiempo restante y un consejo concreto: «bajá la velocidad unos 4 m/min»."),
+    ("Ajuste inmediato. ", "Los botones −2, −1, +1 y +2 o la barra cambian la velocidad al "
+     "instante; el cambio tarda unos segundos en notarse en el material, como en la realidad."),
+    ("Evolución. ", "El gráfico muestra cada captura como un punto: verde si quedó dentro de "
+     "tolerancia, rojo si no. La franja verde es el rango de la receta."),
+    ("Al terminar. ", "El resumen indica capturas, aprobadas, rechazadas, metros de material "
+     "perdidos, mejor racha y un veredicto sobre la ejecución."),
+])
+
+nota("Cada captura se guarda como una inspección más, con origen «corrida», y las que salen "
+     "fuera de rango generan su alarma. El registro queda en el histórico igual que una "
+     "medición de planta.", "Todo queda registrado")
+
 # =================================================== 8. RECETAS Y MATERIALES
 doc.add_heading("8. Recetas y materiales", level=1)
 figura("58_recetas_ok.png", "Recetas configuradas con sus tolerancias, espesor, material, "
