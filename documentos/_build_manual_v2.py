@@ -262,8 +262,8 @@ tabla(["Dato", "Detalle"],
                   "Daniel Paredes (frontend · QA)"],
        ["Docente", "Armin Vladimir Brun Rüth"],
        ["Aplicación local", "http://127.0.0.1:8000"],
-       ["Publicado en AWS", "http://184.73.43.13:8000 (aplicación)\n"
-                            "http://184.73.43.13:8081 (visor de la base)"],
+       ["Publicado en AWS", "http://100.31.65.159:8000 (aplicación)\n"
+                            "http://100.31.65.159:8081 (visor de la base)"],
        ["Repositorio", "https://github.com/leodza/aza-prototipo"],
        ["Versión del manual", "2.0 — diciembre de 2026"]],
       anchos=[4.6, 11.6], fuente=9.5)
@@ -423,6 +423,32 @@ vinetas([
     ("Limpiar. ", "Pide confirmación antes de restablecer los filtros, para no perder la "
      "consulta por un clic accidental."),
 ])
+
+doc.add_heading("Importar mediciones desde Excel", level=2)
+figura("71_importar_vista_previa.png", "Importación desde Excel: la vista previa valida cada "
+       "fila y marca los errores antes de guardar nada.")
+
+p("Además de medir en línea, el sistema puede incorporar mediciones hechas en otra parte: "
+  "una planilla del turno, un respaldo de la balanza o datos de un ensayo. El flujo tiene "
+  "tres pasos y nada se guarda hasta el final.", align="j")
+vinetas([
+    ("Descargar la plantilla. ", "Trae las columnas correctas, tres filas de ejemplo y una "
+     "hoja de instrucciones."),
+    ("Subir el archivo. ", "Se aceptan planillas de hasta 5.000 filas con fecha, receta, lote, "
+     "batch, operador, ángulo, material y observación."),
+    ("Revisar y confirmar. ", "La vista previa muestra cada fila con su estado calculado y, "
+     "si algo falta, explica el motivo: «la receta no existe», «falta el ángulo»."),
+])
+
+p("Junto al archivo se puede agregar información adicional que completa las filas "
+  "incompletas: una nota para la bitácora, y una receta, un lote o un operador por defecto. "
+  "Si el archivo trae un lote que no existe, se crea automáticamente; si una fila queda "
+  "fuera de tolerancia, se registra la alarma correspondiente igual que en una medición real.",
+  align="j")
+
+nota("Esta pantalla funciona igual en local y en la nube: lo que se importa queda en la base "
+     "de datos del servidor donde estés trabajando, con su registro en la auditoría.",
+     "Mismo comportamiento en los dos entornos")
 
 # ========================================================= 6. DETALLE ======
 doc.add_heading("6. Detalle de una inspección", level=1)
