@@ -83,6 +83,7 @@
       <button data-vista="historico" data-roles="operador,supervisor,administrador"><span class="ic">☰</span> Histórico</button>
       <button data-vista="detalle" data-roles="operador,supervisor,administrador"><span class="ic">◉</span> Detalle</button>
       <button data-vista="simulador" data-roles="operador,supervisor,administrador"><span class="ic">◎</span> Simulador</button>
+      <button data-vista="en-vivo" data-roles="operador,supervisor,administrador"><span class="ic">▶</span> En vivo</button>
       <button data-vista="recetas" data-roles="operador,supervisor,administrador"><span class="ic">⚙</span> Recetas</button>
       <button data-vista="alarmas" data-roles="operador,supervisor,administrador"><span class="ic">⚠</span> Alarmas</button>
       <button data-vista="estadisticas" data-roles="supervisor,administrador"><span class="ic">▦</span> Estadísticas</button>
@@ -291,6 +292,128 @@
         <div class="sub">resultado_analisis.png · círculo detectado y sector angular</div>
         <img id="sim-imagen" alt="Diagnóstico del análisis de la ráfaga"
              style="max-width:100%;border-radius:var(--radio-sm);border:1px solid var(--gris-200)">
+      </div>
+    </section>
+
+    <!-- ---------------- TREFILADO EN VIVO ---------------- -->
+    <section class="vista" id="v-en-vivo">
+      <div class="banner">
+        <strong>Trefilado en vivo.</strong> Una corrida de varios minutos con capturas cada
+        pocos segundos. Mientras el material pasa, mirás el resultado y ajustás la velocidad
+        igual que en la planta: no es una foto, es el proceso completo.
+      </div>
+
+      <!-- configuración -->
+      <div class="card" id="live-config">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+          <div><h3>Preparar la corrida</h3>
+            <div class="sub">Elegí la receta y cuánto va a durar la simulación</div></div>
+          <span class="chip info" id="live-estado">sin iniciar</span>
+        </div>
+        <div class="filtros" style="grid-template-columns:1.3fr 1fr .7fr .8fr .8fr">
+          <div><label for="live-receta">Receta</label><select id="live-receta"></select></div>
+          <div><label for="live-lote">Lote</label>
+            <input id="live-lote" placeholder="L-2026-0410" list="lista-lotes"></div>
+          <div><label for="live-batch">Batch</label>
+            <input id="live-batch" type="number" min="1" value="1"></div>
+          <div><label for="live-duracion">Duración (s)</label>
+            <select id="live-duracion">
+              <option value="30">30 segundos</option>
+              <option value="60" selected>1 minuto</option>
+              <option value="120">2 minutos</option>
+              <option value="240">4 minutos</option>
+            </select></div>
+          <div><label for="live-intervalo">Captura cada</label>
+            <select id="live-intervalo">
+              <option value="2">2 s</option>
+              <option value="3" selected>3 s</option>
+              <option value="5">5 s</option>
+            </select></div>
+        </div>
+        <div class="filtros" style="grid-template-columns:1fr auto">
+          <div><label for="live-velocidad">Velocidad inicial del tren (m/min)</label>
+            <input id="live-velocidad" type="range" min="4" max="30" step="0.5" value="12"
+                   oninput="document.getElementById('live-velocidad-val').textContent = this.value">
+          </div>
+          <div style="align-self:end;display:flex;gap:10px;align-items:center">
+            <span class="mono" style="font-size:1.1rem"><b id="live-velocidad-val">12</b> m/min</span>
+            <button class="btn" onclick="iniciarCorrida()">Iniciar trefilado</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- en curso -->
+      <div id="live-panel" hidden>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+            <div><h3 id="live-titulo">Corrida en curso</h3>
+              <div class="sub" id="live-sub">—</div></div>
+            <div style="text-align:right">
+              <div class="mono" style="font-size:1.6rem;color:var(--lima)" id="live-tiempo">0 s</div>
+              <div class="muted" style="font-size:.75rem">restante</div>
+            </div>
+          </div>
+          <div class="escala" style="margin-top:10px"><div class="mi"></div>
+            <div class="pin" id="live-progreso" style="left:0%"></div></div>
+        </div>
+
+        <div class="dos-col">
+          <div class="card">
+            <h3>Última captura</h3>
+            <div class="sub" id="live-captura-sub">esperando la primera…</div>
+            <div class="live-angulo">
+              <div class="live-numero" id="live-angulo">—</div>
+              <div class="live-banda">
+                <div class="live-banda-rango" id="live-banda"></div>
+                <div class="live-banda-marca" id="live-marca"></div>
+              </div>
+              <div class="live-etiquetas"><span id="live-min">—</span><span id="live-max">—</span></div>
+            </div>
+            <div class="live-consejo" id="live-consejo">Apretá «Iniciar trefilado» para empezar.</div>
+          </div>
+
+          <div class="card">
+            <h3>Control de velocidad</h3>
+            <div class="sub">El cambio tarda unos segundos en notarse en el material</div>
+            <div class="live-velocidad">
+              <button class="btn sec" onclick="ajustarVelocidad(-2)">−2</button>
+              <button class="btn sec" onclick="ajustarVelocidad(-1)">−1</button>
+              <div class="live-vel-valor"><b id="live-vel">12</b><span>m/min</span></div>
+              <button class="btn sec" onclick="ajustarVelocidad(1)">+1</button>
+              <button class="btn sec" onclick="ajustarVelocidad(2)">+2</button>
+            </div>
+            <input id="live-vel-slider" type="range" min="4" max="30" step="0.5" value="12"
+                   oninput="fijarVelocidad(this.value)" style="width:100%;margin-top:10px">
+            <div class="live-stats" id="live-stats"></div>
+            <button class="btn peligro-suave" style="margin-top:12px;width:100%"
+                    onclick="terminarCorrida()">Terminar y ver resumen</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Evolución del ángulo</h3>
+          <div class="sub">Cada punto es una captura real del material</div>
+          <div id="live-grafico"></div>
+        </div>
+
+        <div class="card">
+          <h3>Capturas de la corrida</h3>
+          <table>
+            <thead><tr><th>#</th><th>Hora</th><th class="num">t (s)</th>
+              <th class="num">Ángulo</th><th class="num">Velocidad</th>
+              <th>Estado</th><th>Qué hacer</th></tr></thead>
+            <tbody id="live-tabla"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- resumen -->
+      <div class="card" id="live-resumen" hidden>
+        <h3>Resumen de la corrida</h3>
+        <div class="sub" id="live-resumen-sub">—</div>
+        <div class="kpis" id="live-resumen-kpis" style="margin-top:12px"></div>
+        <div class="banner" id="live-resumen-veredicto" style="margin-top:12px"></div>
+        <button class="btn" style="margin-top:12px" onclick="reiniciarCorrida()">Nueva corrida</button>
       </div>
     </section>
 

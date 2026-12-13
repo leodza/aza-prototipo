@@ -961,3 +961,84 @@ tbody tr:hover { background: rgba(182, 242, 74, .055); }
 .imp-extra[open] summary { margin-bottom: 4px; }
 #v-importar table td.imp-ok { color: var(--verde); }
 #v-importar table td.imp-err { color: var(--rojo); }
+
+/* ============================== TREFILADO EN VIVO ======================== */
+.live-angulo { margin-top: 14px; }
+.live-numero {
+  font-family: var(--titulo);
+  font-size: 3.4rem;
+  line-height: 1;
+  color: var(--lima);
+  letter-spacing: -.02em;
+}
+.live-banda {
+  position: relative;
+  height: 14px;
+  margin-top: 14px;
+  border-radius: 999px;
+  background: var(--sup-3);
+  overflow: hidden;
+}
+.live-banda-rango {
+  position: absolute;
+  top: 0; bottom: 0;
+  background: rgba(87, 214, 124, .35);
+  border-left: 2px solid var(--verde);
+  border-right: 2px solid var(--verde);
+}
+.live-banda-marca {
+  position: absolute;
+  top: -4px;
+  width: 4px;
+  height: 22px;
+  background: var(--lima);
+  border-radius: 2px;
+  transform: translateX(-50%);
+  transition: left .35s ease;
+  box-shadow: 0 0 10px rgba(182, 242, 74, .6);
+}
+.live-etiquetas {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: .74rem;
+  color: var(--texto-3);
+  font-family: var(--mono);
+}
+.live-consejo {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radio-sm);
+  background: var(--sup-2);
+  border-left: 3px solid var(--lima);
+  font-size: .9rem;
+  color: var(--texto-2);
+}
+.live-consejo.mal { border-left-color: var(--rojo); }
+.live-consejo.cerca { border-left-color: var(--ambar); }
+
+.live-velocidad {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.live-vel-valor { text-align: center; min-width: 92px; }
+.live-vel-valor b {
+  font-family: var(--titulo);
+  font-size: 2rem;
+  color: var(--texto);
+  display: block;
+  line-height: 1;
+}
+.live-vel-valor span { font-size: .72rem; color: var(--texto-3); }
+.live-stats {
+  margin-top: 14px;
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: .8rem;
+  color: var(--texto-3);
+}
+.live-stats b { color: var(--texto); font-family: var(--mono); }

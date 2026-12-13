@@ -1,0 +1,16 @@
+{
+  "total_frames": 16,
+  "scene": "oscura",
+  "mean_background": 4.5,
+  "first_exit_frame": 7,
+  "exit_confidence": "MEDIA (solo D)",
+  "circle_cx": 399.6,
+  "circle_cy": 250.2,
+  "circle_radius": 149.7,
+  "circle_method": "promedio_temporal",
+  "circle_support_frames": 6,
+  "angle_frame": 7,
+  "exit_angle_deg": 70.6,
+  "angle_confidence": "ALTA",
+  "diagnostic_path": "C:\\Users\\rootg\\Desktop\\Proyecto Robotic Systems Chile\\App-Funcional\\tmppb04x7eo\\corrida_372ea250cb_001\\resultado_analisis.png"
+}

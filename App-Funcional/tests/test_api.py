@@ -742,3 +742,71 @@ def test_importar_requiere_permiso(cliente):
     r = cliente.get("/api/importar/plantilla",
                     headers={"Authorization": "Bearer " + d["access"]})
     assert r.status_code == 403
+
+# --------------------------------------------------------------------------- #
+# trefilado en vivo
+# --------------------------------------------------------------------------- #
+def test_corrida_completa(cliente):
+    d = _login(cliente, "ldaza")
+    cab = {"Authorization": "Bearer " + d["access"]}
+    receta = cliente.get("/api/recetas", headers=cab).json()[0]
+
+    r = cliente.post("/api/corrida", headers=cab, json={
+        "receta_id": receta["id"], "lote": "L-TEST-VIVO", "batch": 1,
+        "duracion_s": 30, "intervalo_s": 2, "velocidad": 12,
+    })
+    assert r.status_code == 201, r.text
+    estado = r.json()
+    cid = estado["id"]
+    assert estado["receta"] == receta["nombre"]
+    assert estado["capturas"] == 0
+
+    # tres capturas
+    angulos = []
+    for _ in range(3):
+        r = cliente.post(f"/api/corrida/{cid}/captura", headers=cab)
+        assert r.status_code == 200, r.text
+        m = r.json()
+        assert 0 <= m["angulo"] <= 180
+        assert m["estado"] in ("aprobado", "rechazado")
+        assert m["consejo"]
+        angulos.append(m["angulo"])
+
+    # ajustar la velocidad
+    r = cliente.post(f"/api/corrida/{cid}/velocidad", headers=cab,
+                     json={"velocidad": 9.5})
+    assert r.status_code == 200
+    assert r.json()["velocidad"] == 9.5
+
+    # cerrar y revisar el resumen
+    r = cliente.post(f"/api/corrida/{cid}/cerrar", headers=cab)
+    assert r.status_code == 200
+    resumen = r.json()["resumen"]
+    assert resumen["capturas"] == 3
+    assert resumen["aprobadas"] + resumen["rechazadas"] == 3
+    assert 0 <= resumen["aprobacion_pct"] <= 100
+
+    # las capturas quedaron en la base, ligadas a la corrida
+    lista = cliente.get("/api/inspecciones?tamano=50&lote=L-TEST-VIVO", headers=cab).json()
+    assert lista["total"] >= 3
+    assert any(i["origen"] == f"corrida:{cid}" for i in lista["items"])
+
+
+def test_corrida_limites_de_velocidad(cliente):
+    d = _login(cliente, "ldaza")
+    cab = {"Authorization": "Bearer " + d["access"]}
+    receta = cliente.get("/api/recetas", headers=cab).json()[0]
+    cid = cliente.post("/api/corrida", headers=cab, json={
+        "receta_id": receta["id"], "duracion_s": 30, "intervalo_s": 3, "velocidad": 12,
+    }).json()["id"]
+    assert cliente.post(f"/api/corrida/{cid}/velocidad", headers=cab,
+                        json={"velocidad": 99}).status_code == 422
+    assert cliente.post(f"/api/corrida/{cid}/velocidad", headers=cab,
+                        json={"velocidad": 2}).status_code == 422
+
+
+def test_corrida_inexistente(cliente):
+    d = _login(cliente, "ldaza")
+    cab = {"Authorization": "Bearer " + d["access"]}
+    assert cliente.get("/api/corrida/noexiste", headers=cab).status_code == 404
+    assert cliente.post("/api/corrida/noexiste/captura", headers=cab).status_code == 409

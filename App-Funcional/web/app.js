@@ -187,7 +187,8 @@ const TITULOS = {
   dashboard: "Dashboard", historico: "Histórico de inspecciones",
   alarmas: "Alarmas de tolerancia", configuracion: "Configuración",
   estadisticas: "Estadísticas por operador", operador: "Ficha del operador",
-  informe: "Informe de gestión", importar: "Importar desde Excel",
+  informe: "Informe de gestión", "en-vivo": "Trefilado en vivo",
+  importar: "Importar desde Excel",
   respaldos: "Respaldos de la base", detalle: "Detalle de la inspección",
   simulador: "Simulador de cámara", recetas: "Recetas y tolerancias",
   usuarios: "Usuarios y roles", auditoria: "Auditoría del sistema",
@@ -208,6 +209,8 @@ function irA(vista) {
   if (vista === "recetas") { cargarRecetas(); cargarMateriales(); }
   if (vista === "usuarios") cargarUsuarios();
   if (vista === "importar") cargarSelectsImportacion();
+  if (vista === "en-vivo") cargarSelectsEnVivo();
+  salirDeVivo(vista);
   if (vista === "alarmas") cargarAlarmas();
   if (vista === "configuracion") { cargarConfiguracion(); cargarSolicitudes(); }
   if (vista === "estadisticas") { cargarEstadisticas(); cargarSelectsOperadores(); }
@@ -1677,5 +1680,288 @@ async function confirmarImportacion() {
     await Promise.all([cargarDashboard(), cargarSelects()]);
   } catch (e) {
     msg.textContent = "✗ " + e.message;
+  }
+}
+
+/* ==================================================================== */
+/*  Trefilado en vivo                                                  */
+/* ==================================================================== */
+let corridaActual = null;
+let temporizadorCorrida = null;
+let intervaloCaptura = null;
+let ultimoEstadoCorrida = null;
+
+async function cargarSelectsEnVivo() {
+  try {
+    const [recetas, lotes] = await Promise.all([api("/api/recetas"), api("/api/lotes")]);
+    if ($("live-receta")) {
+      $("live-receta").innerHTML = recetas.map((r) =>
+        `<option value="${r.id}">${esc(r.nombre)} · ${num(r.min_tol)}°–${num(r.max_tol)}°</option>`).join("");
+    }
+    const lista = $("lista-lotes");
+    if (lista) lista.innerHTML = lotes.map((l) => `<option value="${esc(l.codigo)}">`).join("");
+  } catch (_) { }
+}
+
+function _estadoCorrida(estado, prefijo) {
+  const chip = $(prefijo + "estado");
+  if (chip) {
+    chip.textContent = estado === "en_curso" ? "en curso" : estado === "terminada" ? "terminada" : "sin iniciar";
+    chip.className = "chip " + (estado === "en_curso" ? "ok" : estado === "terminada" ? "info" : "info");
+  }
+}
+
+async function iniciarCorrida() {
+  const receta_id = Number($("live-receta").value);
+  if (!receta_id) { alert("Elegí una receta."); return; }
+  try {
+    const d = await api("/api/corrida", {
+      method: "POST",
+      body: JSON.stringify({
+        receta_id,
+        lote: $("live-lote").value.trim(),
+        batch: Number($("live-batch").value) || null,
+        duracion_s: Number($("live-duracion").value),
+        intervalo_s: Number($("live-intervalo").value),
+        velocidad: Number($("live-velocidad").value),
+      }),
+    });
+    corridaActual = d.id;
+    ultimoEstadoCorrida = d;
+    $("live-config").hidden = true;
+    $("live-panel").hidden = false;
+    $("live-resumen").hidden = true;
+    $("live-tabla").innerHTML = "";
+    $("live-grafico").innerHTML = "";
+    $("live-consejo").textContent = "Esperando la primera captura…";
+    $("live-consejo").className = "live-consejo";
+    $("live-titulo").textContent = `Corrida ${d.id} · ${d.receta}`;
+    $("live-sub").textContent = `Lote ${d.lote || "—"} · tolerancia ${num(d.tolerancia.min)}°–${num(d.tolerancia.max)}°`;
+    $("live-min").textContent = "min " + num(d.tolerancia.min) + "°";
+    $("live-max").textContent = "max " + num(d.tolerancia.max) + "°";
+    _pintarBanda(d.tolerancia);
+    _setVelocidadUI(d.velocidad);
+    _estadoCorrida("en_curso", "live-");
+    _actualizarTiempo(d);
+    programarCapturas();
+  } catch (e) {
+    alert("No se pudo iniciar: " + e.message);
+  }
+}
+
+function _pintarBanda(tol) {
+  const porcentaje = (v) => Math.max(0, Math.min(100, (v / 180) * 100));
+  const rango = $("live-banda");
+  if (!rango) return;
+  rango.style.left = porcentaje(tol.min) + "%";
+  rango.style.width = Math.max(0, porcentaje(tol.max) - porcentaje(tol.min)) + "%";
+}
+
+function _setVelocidadUI(v) {
+  $("live-vel").textContent = num(v);
+  const slider = $("live-vel-slider");
+  if (slider) slider.value = v;
+}
+
+function _actualizarTiempo(d) {
+  if (!d) return;
+  const restante = Math.max(0, d.restante_s ?? 0);
+  const total = d.duracion_s || 1;
+  const transcurrido = d.transcurrido_s ?? (total - restante);
+  $("live-tiempo").textContent = Math.ceil(restante) + " s";
+  $("live-progreso").style.left = Math.min(100, (transcurrido / total) * 100) + "%";
+}
+
+function programarCapturas() {
+  const intervalo = Number($("live-intervalo").value) * 1000;
+  clearInterval(intervaloCaptura);
+  intervaloCaptura = setInterval(() => {
+    if (!corridaActual) return;
+    tomarCaptura();
+  }, intervalo);
+  setTimeout(tomarCaptura, 600);
+}
+
+async function tomarCaptura() {
+  if (!corridaActual) return;
+  try {
+    const m = await api(`/api/corrida/${corridaActual}/captura`, { method: "POST" });
+    pintarCaptura(m);
+    _actualizarTiempo(m.corrida);
+    if (m.corrida.terminada) {
+      await terminarCorrida();
+    }
+  } catch (e) {
+    // si la corrida terminó, se cierra sola
+    if (/terminó/i.test(e.message)) terminarCorrida();
+  }
+}
+
+function pintarCaptura(m) {
+  const estado = m.corrida;
+  $("live-angulo").textContent = num(m.angulo) + "°";
+  $("live-angulo").style.color = m.estado === "aprobado" ? "var(--lima)" : "var(--rojo)";
+  $("live-captura-sub").textContent =
+    `Captura ${m.n} · ${m.hora} · objetivo ${num(m.objetivo)}° · velocidad ${num(m.velocidad)} m/min`;
+  $("live-marca").style.left = Math.max(0, Math.min(100, (m.angulo / 180) * 100)) + "%";
+  $("live-consejo").textContent = m.consejo;
+  $("live-consejo").className = "live-consejo " + (m.estado === "aprobado" ? "" : m.gravedad === "alto" ? "mal" : "cerca");
+  _setVelocidadUI(estado.velocidad);
+
+  // chapa de la fila
+  $("live-tabla").insertAdjacentHTML("afterbegin", `
+    <tr>
+      <td class="mono">${m.n}</td>
+      <td class="mono">${m.hora}</td>
+      <td class="num mono">${num(m.transcurrido_s)}</td>
+      <td class="num mono" style="color:${m.estado === "aprobado" ? "var(--verde)" : "var(--rojo)"}">
+        <b>${num(m.angulo)}°</b></td>
+      <td class="num mono">${num(m.velocidad)}</td>
+      <td>${badge(m.estado)}</td>
+      <td class="detalle-largo">${esc(m.consejo)}</td>
+    </tr>`);
+
+  const capturas = estado.historial || [];
+  const aprobadas = capturas.filter((c) => c.estado === "aprobado").length;
+  $("live-stats").innerHTML = `
+    <span>capturas <b>${capturas.length}</b></span>
+    <span>aprobadas <b style="color:var(--verde)">${aprobadas}</b></span>
+    <span>rechazadas <b style="color:var(--rojo)">${capturas.length - aprobadas}</b></span>
+    <span>perdida <b>${capturas.length - aprobadas} m</b></span>`;
+
+  dibujarEvolucion(capturas, estado.tolerancia);
+}
+
+function dibujarEvolucion(capturas, tolerancia) {
+  const caja = $("live-grafico");
+  if (!caja || !capturas.length) return;
+  const ancho = 860, alto = 220, arriba = 20, abajo = 180;
+  const puntos = capturas;
+  const escalaX = (i) => 40 + (i * (ancho - 70)) / Math.max(1, puntos.length - 1);
+
+  // el eje se ajusta a la zona interesante (datos + tolerancia) para que la
+  // historia se vea y no quede aplastada contra el fondo
+  const valores = puntos.map((c) => c.angulo).concat([tolerancia.min, tolerancia.max]);
+  let yMin = Math.max(0, Math.min(...valores) - 12);
+  let yMax = Math.min(180, Math.max(...valores) + 12);
+  if (yMax - yMin < 25) {
+    const centro = (yMax + yMin) / 2;
+    yMin = Math.max(0, centro - 12.5);
+    yMax = Math.min(180, centro + 12.5);
+  }
+  const escalaY = (a) => abajo - ((Math.max(yMin, Math.min(yMax, a)) - yMin) / (yMax - yMin)) * (abajo - arriba);
+
+  const banda = `
+    <rect x="30" y="${escalaY(tolerancia.max)}" width="${ancho - 40}"
+          height="${Math.max(1, escalaY(tolerancia.min) - escalaY(tolerancia.max))}"
+          fill="rgba(87,214,124,.12)"></rect>`;
+
+  const linea = puntos.map((c, i) => `${i === 0 ? "M" : "L"}${escalaX(i)},${escalaY(c.angulo)}`).join(" ");
+  const puntosSvg = puntos.map((c, i) =>
+    `<circle cx="${escalaX(i)}" cy="${escalaY(c.angulo)}" r="3.4"
+             fill="${c.estado === "aprobado" ? "var(--verde)" : "var(--rojo)"}"></circle>`).join("");
+
+  caja.innerHTML = `
+    <svg viewBox="0 0 ${ancho} ${alto}" class="grafico-operadores" role="img"
+         aria-label="Evolución del ángulo en la corrida">
+      ${banda}
+      <line x1="30" y1="${abajo}" x2="${ancho - 10}" y2="${abajo}" class="g-eje"></line>
+      <path d="${linea}" fill="none" stroke="var(--lima)" stroke-width="2.2"
+            stroke-linejoin="round"></path>
+      ${puntosSvg}
+      <text x="6" y="${escalaY(yMax) + 4}" class="g-etq" font-size="10">${num(yMax)}°</text>
+      <text x="6" y="${escalaY(yMin)}" class="g-etq" font-size="10">${num(yMin)}°</text>
+    </svg>
+    <div class="leyenda-graf">
+      <span><i class="lg-aprob"></i>aprobada</span>
+      <span><i class="lg-rech"></i>rechazada</span>
+      <span style="color:var(--texto-3)">franja verde = tolerancia de la receta</span>
+    </div>`;
+}
+
+async function ajustarVelocidad(delta) {
+  if (!corridaActual) return;
+  const actual = Number($("live-vel").textContent.replace(",", ".")) || 12;
+  await fijarVelocidad(actual + delta);
+}
+
+async function fijarVelocidad(valor) {
+  if (!corridaActual) return;
+  const v = Math.max(4, Math.min(30, Number(valor)));
+  _setVelocidadUI(v);
+  try {
+    await api(`/api/corrida/${corridaActual}/velocidad`, {
+      method: "POST", body: JSON.stringify({ velocidad: v }),
+    });
+  } catch (_) { }
+}
+
+async function terminarCorrida() {
+  clearInterval(intervaloCaptura);
+  if (!corridaActual) return;
+  const id = corridaActual;
+  corridaActual = null;
+  try {
+    const d = await api(`/api/corrida/${id}/cerrar`, { method: "POST" });
+    mostrarResumenCorrida(d);
+  } catch (e) {
+    alert("No se pudo cerrar la corrida: " + e.message);
+  }
+}
+
+function mostrarResumenCorrida(d) {
+  const r = d.resumen || {};
+  $("live-panel").hidden = true;
+  $("live-config").hidden = true;
+  $("live-resumen").hidden = false;
+  $("live-resumen-sub").textContent =
+    `Corrida ${d.id} · ${d.receta} · lote ${d.lote || "—"} · ${num(r.duracion_s)} s`;
+  $("live-resumen-kpis").innerHTML = `
+    <div class="card kpi"><div class="etq">Capturas</div>
+      <div class="valor">${r.capturas}</div><div class="delta">una cada ${num(d.intervalo_s)} s</div></div>
+    <div class="card kpi"><div class="etq">Aprobadas</div>
+      <div class="valor" style="color:var(--verde)">${r.aprobadas}</div>
+      <div class="delta">${num(r.aprobacion_pct)} % del total</div></div>
+    <div class="card kpi"><div class="etq">Rechazadas</div>
+      <div class="valor" style="color:var(--rojo)">${r.rechazadas}</div>
+      <div class="delta">${r.perdida_m} m de material</div></div>
+    <div class="card kpi"><div class="etq">Mejor racha</div>
+      <div class="valor">${r.mejor_racha}</div>
+      <div class="delta">capturas seguidas dentro de rango</div></div>`;
+
+  let veredicto, clase;
+  if (r.aprobacion_pct >= 95) {
+    veredicto = "Ejecución casi perfecta: el material se mantuvo dentro de tolerancia casi todo el tiempo.";
+    clase = "verde";
+  } else if (r.aprobacion_pct >= 75) {
+    veredicto = "Buena corrida, con algunos tramos fuera de rango. Se puede ajustar más rápido la velocidad.";
+    clase = "verde";
+  } else {
+    veredicto = "Hubo demasiado material fuera de rango: conviene corregir la velocidad antes y con menos diferencia.";
+    clase = "ambar";
+  }
+  $("live-resumen-veredicto").className = "banner " + clase;
+  $("live-resumen-veredicto").innerHTML =
+    `<strong>Ángulo medio ${num(r.angulo_medio)}°.</strong> ${veredicto}`;
+  _estadoCorrida("terminada", "live-");
+}
+
+function reiniciarCorrida() {
+  corridaActual = null;
+  clearInterval(intervaloCaptura);
+  $("live-resumen").hidden = true;
+  $("live-config").hidden = false;
+  $("live-panel").hidden = true;
+  _estadoCorrida("sin iniciar", "live-");
+}
+
+/* cerrar la corrida si se sale de la vista */
+function salirDeVivo(vistaNueva) {
+  if (vistaNueva !== "en-vivo" && corridaActual) {
+    clearInterval(intervaloCaptura);
+    corridaActual = null;
+    if ($("live-panel")) $("live-panel").hidden = true;
+    if ($("live-config")) $("live-config").hidden = false;
+    if ($("live-resumen")) $("live-resumen").hidden = true;
   }
 }

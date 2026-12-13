@@ -27,7 +27,7 @@ from sqlalchemy import func, or_, select
 
 from sqlalchemy import case
 
-from . import almacenamiento, db, importador, respaldos, simulador
+from . import almacenamiento, corrida, db, importador, respaldos, simulador
 from .seguridad import (MAX_INTENTOS, BLOQUEO_MIN, crear_jwt, hash_pin, hash_refresh,
                         iguales, leer_jwt, nuevo_refresh, validar_clave,
                         verificar_pin)
@@ -1285,6 +1285,81 @@ async def importar_excel(archivo: UploadFile = File(...),
         _auditar(s, usuario["uid"], "importar", "inspecciones", None,
                  detalle={"archivo": archivo.filename, "creadas": resultado["creadas"],
                           "omitidas": resultado["omitidas"], "nota": nota})
+        s.commit()
+    return resultado
+
+
+# --------------------------------------------------------------------------- #
+# corrida de trefilado en vivo
+# --------------------------------------------------------------------------- #
+class CorridaIn(BaseModel):
+    receta_id: int
+    lote: str = ""
+    batch: int | None = None
+    duracion_s: float = Field(default=30, ge=10, le=300)
+    intervalo_s: float = Field(default=3, ge=1, le=15)
+    velocidad: float = Field(default=12, ge=4, le=30)
+
+
+class VelocidadIn(BaseModel):
+    velocidad: float = Field(ge=4, le=30)
+
+
+@app.post("/api/corrida", status_code=201)
+def iniciar_corrida(datos: CorridaIn,
+                    usuario: dict = Depends(requiere("operador", "supervisor", "administrador",
+                                                     permiso="simular"))):
+    try:
+        c = corrida.iniciar(datos.model_dump(), usuario["uid"])
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return c.estado_publico()
+
+
+@app.get("/api/corrida/{corrida_id}")
+def estado_corrida(corrida_id: str,
+                   usuario: dict = Depends(requiere("operador", "supervisor", "administrador",
+                                                    permiso="simular"))):
+    try:
+        return corrida.obtener(corrida_id).estado_publico()
+    except ValueError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.post("/api/corrida/{corrida_id}/captura")
+def captura_corrida(corrida_id: str,
+                    usuario: dict = Depends(requiere("operador", "supervisor", "administrador",
+                                                     permiso="simular"))):
+    try:
+        c = corrida.obtener(corrida_id)
+        return corrida.capturar(c)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@app.post("/api/corrida/{corrida_id}/velocidad")
+def velocidad_corrida(corrida_id: str, datos: VelocidadIn,
+                      usuario: dict = Depends(requiere("operador", "supervisor", "administrador",
+                                                       permiso="simular"))):
+    try:
+        c = corrida.obtener(corrida_id)
+        return corrida.ajustar_velocidad(c, datos.velocidad)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.post("/api/corrida/{corrida_id}/cerrar")
+def cerrar_corrida(corrida_id: str,
+                   usuario: dict = Depends(requiere("operador", "supervisor", "administrador",
+                                                    permiso="simular"))):
+    try:
+        c = corrida.obtener(corrida_id)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc))
+    resultado = corrida.cerrar(c)
+    with db.SesionLocal() as s:
+        _auditar(s, usuario["uid"], "corrida", "inspecciones", None,
+                 detalle={"corrida": corrida_id, **resultado["resumen"]})
         s.commit()
     return resultado
 
