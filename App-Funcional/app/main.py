@@ -18,7 +18,8 @@ import traceback
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import (Depends, FastAPI, File, Form, Header, HTTPException,
+                     Query, UploadFile)
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -26,7 +27,7 @@ from sqlalchemy import func, or_, select
 
 from sqlalchemy import case
 
-from . import almacenamiento, db, respaldos, simulador
+from . import almacenamiento, db, importador, respaldos, simulador
 from .seguridad import (MAX_INTENTOS, BLOQUEO_MIN, crear_jwt, hash_pin, hash_refresh,
                         iguales, leer_jwt, nuevo_refresh, validar_clave,
                         verificar_pin)
@@ -910,6 +911,7 @@ CATALOGO_PERMISOS = {
     "gestionar_usuarios": "Crear, editar y dar de baja usuarios",
     "gestionar_respaldos": "Crear, restaurar y comparar respaldos",
     "gestionar_configuracion": "Cambiar los parámetros del sistema",
+    "importar": "Importar inspecciones desde Excel",
 }
 
 
@@ -1220,6 +1222,71 @@ def comparar_operadores(a: str, b: str, desde: str | None = None, hasta: str | N
         },
         "recetas": {"comunes": comunes, "solo_a": solo_a, "solo_b": solo_b},
     }
+
+
+# --------------------------------------------------------------------------- #
+# importación desde Excel
+# --------------------------------------------------------------------------- #
+def _defectos(receta: str, lote: str, operador: str) -> dict:
+    return {"receta": (receta or "").strip(), "lote": (lote or "").strip(),
+            "operador": (operador or "").strip()}
+
+
+def _publico(analisis: dict) -> dict:
+    """Quita los campos internos que empiezan con guion bajo."""
+    filas = [{k: v for k, v in f.items() if not k.startswith("_")}
+             for f in analisis.get("filas", [])]
+    return {**{k: v for k, v in analisis.items() if k != "filas"}, "filas": filas}
+
+
+@app.get("/api/importar/plantilla")
+def descargar_plantilla(usuario: dict = Depends(requiere("supervisor", "administrador",
+                                                         permiso="importar"))):
+    datos = importador.plantilla()
+    return Response(
+        content=datos,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition":
+                 'attachment; filename="plantilla_importacion_aza.xlsx"'})
+
+
+@app.post("/api/importar/excel/vista-previa")
+async def vista_previa_excel(archivo: UploadFile = File(...),
+                             receta: str = Form(""), lote: str = Form(""),
+                             operador: str = Form(""),
+                             usuario: dict = Depends(requiere("supervisor", "administrador",
+                                                              permiso="importar"))):
+    contenido = await archivo.read()
+    if not contenido:
+        raise HTTPException(422, "El archivo está vacío")
+    try:
+        analisis = importador.analizar(contenido, _defectos(receta, lote, operador))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return _publico(analisis)
+
+
+@app.post("/api/importar/excel", status_code=201)
+async def importar_excel(archivo: UploadFile = File(...),
+                         receta: str = Form(""), lote: str = Form(""),
+                         operador: str = Form(""), nota: str = Form(""),
+                         usuario: dict = Depends(requiere("supervisor", "administrador",
+                                                          permiso="importar"))):
+    contenido = await archivo.read()
+    if not contenido:
+        raise HTTPException(422, "El archivo está vacío")
+    try:
+        analisis = importador.analizar(contenido, _defectos(receta, lote, operador))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+    resultado = importador.importar(analisis, usuario["uid"], nota)
+    with db.SesionLocal() as s:
+        _auditar(s, usuario["uid"], "importar", "inspecciones", None,
+                 detalle={"archivo": archivo.filename, "creadas": resultado["creadas"],
+                          "omitidas": resultado["omitidas"], "nota": nota})
+        s.commit()
+    return resultado
 
 
 def _detalle_legible(detalle) -> str:

@@ -87,6 +87,7 @@
       <button data-vista="alarmas" data-roles="operador,supervisor,administrador"><span class="ic">⚠</span> Alarmas</button>
       <button data-vista="estadisticas" data-roles="supervisor,administrador"><span class="ic">▦</span> Estadísticas</button>
       <button data-vista="informe" data-roles="supervisor,administrador"><span class="ic">▤</span> Informe</button>
+      <button data-vista="importar" data-roles="supervisor,administrador"><span class="ic">⇪</span> Importar</button>
       <button data-vista="usuarios" data-roles="administrador"><span class="ic">👥</span> Usuarios</button>
       <button data-vista="respaldos" data-roles="administrador"><span class="ic">⭯</span> Respaldos</button>
       <button data-vista="configuracion" data-roles="administrador"><span class="ic">⚙</span> Configuración</button>
@@ -324,6 +325,69 @@
           <th class="num">Recetas</th></tr></thead>
           <tbody id="tabla-materiales"></tbody></table>
 
+      </div>
+    </section>
+
+    <!-- ---------------- IMPORTAR DESDE EXCEL ---------------- -->
+    <section class="vista" id="v-importar">
+      <div class="banner">
+        <strong>Importar desde Excel.</strong> Cargá una planilla con mediciones y el sistema
+        valida cada fila antes de guardarla. Funciona igual en local y en la nube: lo que
+        importás queda en la base de datos del servidor donde estés trabajando.
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <div>
+            <h3>1. Descargá la plantilla</h3>
+            <div class="sub">Trae las columnas correctas, tres filas de ejemplo y una hoja de instrucciones.</div>
+          </div>
+          <button class="btn sec" onclick="descargarPlantillaExcel()">Descargar plantilla</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>2. Subí tu planilla</h3>
+        <div class="sub">Se aceptan archivos .xlsx de hasta 5.000 filas.</div>
+        <div class="filtros" style="grid-template-columns:1fr auto">
+          <div><label for="imp-archivo">Archivo Excel</label>
+            <input id="imp-archivo" type="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
+          <div style="align-self:end"><button class="btn" onclick="analizarExcel()">Analizar archivo</button></div>
+        </div>
+
+        <details class="imp-extra" open>
+          <summary>Información adicional (opcional)</summary>
+          <div class="filtros" style="grid-template-columns:1.4fr 1fr 1fr 1fr;margin-top:10px">
+            <div><label for="imp-nota">Nota de la importación</label>
+              <input id="imp-nota" placeholder="Ej: planilla del turno noche"></div>
+            <div><label for="imp-receta">Receta por defecto</label>
+              <select id="imp-receta"><option value="">— usar la del archivo —</option></select></div>
+            <div><label for="imp-lote">Lote por defecto</label>
+              <select id="imp-lote"><option value="">— usar el del archivo —</option></select></div>
+            <div><label for="imp-operador">Operador por defecto</label>
+              <select id="imp-operador"><option value="">— usar el del archivo —</option></select></div>
+          </div>
+          <div class="muted" style="font-size:.8rem;margin-top:8px">
+            Se usan solo cuando la fila no trae ese dato. La nota queda en la bitácora de auditoría.
+          </div>
+        </details>
+
+        <div class="muted" id="imp-msg" style="font-size:.82rem;margin-top:8px"></div>
+      </div>
+
+      <div class="card" id="imp-preview-card" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <div>
+            <h3>3. Revisá y confirmá</h3>
+            <div class="sub" id="imp-resumen">—</div>
+          </div>
+          <button class="btn" id="imp-confirmar" onclick="confirmarImportacion()">Importar</button>
+        </div>
+        <table style="margin-top:12px">
+          <thead><tr><th>Fila</th><th>Fecha</th><th>Receta</th><th>Lote</th>
+            <th>Operador</th><th class="num">Ángulo</th><th>Estado</th><th>Observación</th></tr></thead>
+          <tbody id="imp-tabla"></tbody>
+        </table>
       </div>
     </section>
 

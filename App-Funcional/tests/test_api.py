@@ -3,6 +3,7 @@
 Cubren autenticación, bloqueo de cuenta, RBAC, registro por API, consultas,
 inmutabilidad de límites y una simulación completa de ráfaga.
 """
+import io
 import os
 import tempfile
 
@@ -657,5 +658,87 @@ def test_ficha_operador_inexistente(cliente):
 def test_ficha_operador_requiere_permiso(cliente):
     d = _login(cliente, "ldaza")
     r = cliente.get("/api/estadisticas/operador/jasarabia".replace("jasa", "jsa"),
+                    headers={"Authorization": "Bearer " + d["access"]})
+    assert r.status_code == 403
+
+# --------------------------------------------------------------------------- #
+# importación desde Excel
+# --------------------------------------------------------------------------- #
+def _planilla(filas):
+    """Arma un .xlsx en memoria con el formato que espera el importador."""
+    from openpyxl import Workbook
+    libro = Workbook()
+    hoja = libro.active
+    hoja.append(["Fecha y hora", "Receta", "Lote", "Batch", "Operador", "Angulo",
+                 "Material", "Observacion"])
+    for fila in filas:
+        hoja.append(fila)
+    buffer = io.BytesIO()
+    libro.save(buffer)
+    return buffer.getvalue()
+
+
+def test_plantilla_excel(cliente):
+    d = _login(cliente, "dparedes")
+    r = cliente.get("/api/importar/plantilla",
+                    headers={"Authorization": "Bearer " + d["access"]})
+    assert r.status_code == 200
+    assert r.content[:2] == b"PK"          # un xlsx es un zip
+    assert len(r.content) > 3000
+
+
+def test_vista_previa_excel(cliente):
+    d = _login(cliente, "dparedes")
+    cab = {"Authorization": "Bearer " + d["access"]}
+    contenido = _planilla([
+        ["2026-12-13 08:15", "A-36", "L-TEST-PREV", 1, "ldaza", 78.5, "", "ok"],
+        ["2026-12-13 08:40", "INVENTADA", "L-TEST-PREV", 1, "", 50.0, "", "mala"],
+        ["2026-12-13 09:00", "A-36", "L-TEST-PREV", 1, "", None, "", "sin ángulo"],
+    ])
+    r = cliente.post("/api/importar/excel/vista-previa", headers=cab,
+                     files={"archivo": ("p.xlsx", contenido,
+                                        "application/vnd.openxmlformats-officedocument."
+                                        "spreadsheetml.sheet")})
+    assert r.status_code == 200, r.text
+    datos = r.json()
+    assert datos["total"] == 3
+    assert datos["validas"] == 1
+    assert datos["con_error"] == 2
+    assert datos["filas"][0]["estado"] == "aprobado"
+
+
+def test_importar_excel_crea_inspecciones(cliente):
+    d = _login(cliente, "dparedes")
+    cab = {"Authorization": "Bearer " + d["access"]}
+    contenido = _planilla([
+        ["2026-12-13 10:00", "A-36", "L-TEST-IMP", 1, "ldaza", 70.0, "", "dentro"],
+        ["2026-12-13 10:15", "A-36", "L-TEST-IMP", 1, "ldaza", 10.0, "", "fuera"],
+    ])
+    r = cliente.post("/api/importar/excel", headers=cab,
+                     files={"archivo": ("p.xlsx", contenido,
+                                        "application/vnd.openxmlformats-officedocument."
+                                        "spreadsheetml.sheet")},
+                     data={"nota": "prueba automática"})
+    assert r.status_code == 201, r.text
+    cuerpo = r.json()
+    assert cuerpo["creadas"] == 2
+    # quedan en la base
+    lista = cliente.get("/api/inspecciones?tamano=50&lote=L-TEST-IMP", headers=cab).json()
+    assert lista["total"] == 2
+    # la rechazada generó alarma
+    alarmas = cliente.get("/api/alarmas", headers=cab).json()
+    assert any("Excel" in (a.get("mensaje") or "") for a in alarmas)
+
+
+def test_importar_excel_archivo_invalido(cliente):
+    d = _login(cliente, "dparedes")
+    r = cliente.post("/api/importar/excel", headers={"Authorization": "Bearer " + d["access"]},
+                     files={"archivo": ("p.xlsx", b"no soy un excel", "application/octet-stream")})
+    assert r.status_code == 422
+
+
+def test_importar_requiere_permiso(cliente):
+    d = _login(cliente, "ldaza")
+    r = cliente.get("/api/importar/plantilla",
                     headers={"Authorization": "Bearer " + d["access"]})
     assert r.status_code == 403

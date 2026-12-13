@@ -151,6 +151,7 @@ const PERMISO_POR_VISTA = {
   usuarios: "gestionar_usuarios",
   respaldos: "gestionar_respaldos",
   configuracion: "gestionar_configuracion",
+  importar: "importar",
 };
 
 function aplicarPermisos() {
@@ -186,7 +187,7 @@ const TITULOS = {
   dashboard: "Dashboard", historico: "Histórico de inspecciones",
   alarmas: "Alarmas de tolerancia", configuracion: "Configuración",
   estadisticas: "Estadísticas por operador", operador: "Ficha del operador",
-  informe: "Informe de gestión",
+  informe: "Informe de gestión", importar: "Importar desde Excel",
   respaldos: "Respaldos de la base", detalle: "Detalle de la inspección",
   simulador: "Simulador de cámara", recetas: "Recetas y tolerancias",
   usuarios: "Usuarios y roles", auditoria: "Auditoría del sistema",
@@ -206,6 +207,7 @@ function irA(vista) {
   if (vista === "historico") cargarHistorico(1);
   if (vista === "recetas") { cargarRecetas(); cargarMateriales(); }
   if (vista === "usuarios") cargarUsuarios();
+  if (vista === "importar") cargarSelectsImportacion();
   if (vista === "alarmas") cargarAlarmas();
   if (vista === "configuracion") { cargarConfiguracion(); cargarSolicitudes(); }
   if (vista === "estadisticas") { cargarEstadisticas(); cargarSelectsOperadores(); }
@@ -1553,5 +1555,127 @@ async function verOperador(username) {
       </tr>`).join("");
   } catch (e) {
     $("oper-banner").textContent = "Error: " + e.message;
+  }
+}
+
+/* ==================================================================== */
+/*  Importar desde Excel                                              */
+/* ==================================================================== */
+let analisisExcel = null;
+
+async function descargarPlantillaExcel() {
+  try {
+    const r = await fetch("/api/importar/plantilla", {
+      headers: { Authorization: "Bearer " + estado.access },
+    });
+    if (!r.ok) throw new Error("No se pudo descargar la plantilla");
+    const blob = await r.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "plantilla_importacion_aza.xlsx";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+async function cargarSelectsImportacion() {
+  try {
+    const [recetas, lotes, usuarios] = await Promise.all([
+      api("/api/recetas"), api("/api/lotes"), api("/api/usuarios"),
+    ]);
+    const opciones = (lista, valor, texto) => `<option value="">— usar el del archivo —</option>` +
+      lista.map((x) => `<option value="${esc(valor(x))}">${esc(texto(x))}</option>`).join("");
+    if ($("imp-receta")) $("imp-receta").innerHTML = opciones(recetas, (r) => r.nombre, (r) => r.nombre);
+    if ($("imp-lote")) $("imp-lote").innerHTML = opciones(lotes, (l) => l.codigo, (l) => l.codigo);
+    if ($("imp-operador")) $("imp-operador").innerHTML = opciones(usuarios, (u) => u.username, (u) => u.nombre);
+  } catch (_) { }
+}
+
+function _formImportacion() {
+  const datos = new FormData();
+  const archivo = $("imp-archivo").files[0];
+  if (archivo) datos.append("archivo", archivo);
+  datos.append("receta", $("imp-receta").value || "");
+  datos.append("lote", $("imp-lote").value || "");
+  datos.append("operador", $("imp-operador").value || "");
+  return datos;
+}
+
+async function analizarExcel() {
+  const msg = $("imp-msg");
+  if (!$("imp-archivo").files.length) {
+    msg.textContent = "Elegí un archivo .xlsx primero.";
+    return;
+  }
+  msg.textContent = "Analizando…";
+  $("imp-preview-card").hidden = true;
+  try {
+    const r = await fetch("/api/importar/excel/vista-previa", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + estado.access },
+      body: _formImportacion(),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || "No se pudo leer el archivo");
+    analisisExcel = d;
+
+    $("imp-resumen").innerHTML =
+      `<b>${d.total}</b> filas leídas · <span style="color:var(--verde)">${d.validas} listas</span>` +
+      (d.con_error ? ` · <span style="color:var(--rojo)">${d.con_error} con error</span>` : "");
+    $("imp-tabla").innerHTML = d.filas.map((f) => `
+      <tr>
+        <td class="mono">${f.fila}</td>
+        <td class="mono">${esc(f.fecha)}</td>
+        <td>${esc(f.receta)}</td>
+        <td class="mono">${esc(f.lote)}</td>
+        <td>${esc(f.operador)}</td>
+        <td class="num mono">${f.angulo === null ? "—" : num(f.angulo) + "°"}</td>
+        <td>${f.vale
+          ? (f.estado ? badge(f.estado) : "—")
+          : `<span class="chip peligro">error</span>`}</td>
+        <td class="detalle-largo">${f.vale
+          ? esc(f.observacion || "—")
+          : esc((f.problemas || []).join("; "))}</td>
+      </tr>`).join("");
+
+    const boton = $("imp-confirmar");
+    boton.textContent = `Importar ${d.validas} fila${d.validas === 1 ? "" : "s"}`;
+    boton.disabled = d.validas === 0;
+    $("imp-preview-card").hidden = false;
+    msg.textContent = d.con_error
+      ? "Las filas con error no se van a importar; corregilas en el Excel y volvé a subirlo si las necesitás."
+      : "Todo listo para importar.";
+  } catch (e) {
+    msg.textContent = "✗ " + e.message;
+  }
+}
+
+async function confirmarImportacion() {
+  if (!analisisExcel || !analisisExcel.validas) return;
+  const msg = $("imp-msg");
+  msg.textContent = "Importando…";
+  try {
+    const datos = _formImportacion();
+    datos.append("nota", $("imp-nota").value || "");
+    const r = await fetch("/api/importar/excel", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + estado.access },
+      body: datos,
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || "No se pudo importar");
+
+    msg.innerHTML = `✓ <b>${d.creadas}</b> inspecciones importadas` +
+      (d.omitidas ? ` · ${d.omitidas} omitidas` : "") +
+      (d.lotes_creados ? ` · ${d.lotes_creados} lotes creados` : "");
+    $("imp-preview-card").hidden = true;
+    $("imp-archivo").value = "";
+    $("imp-nota").value = "";
+    analisisExcel = null;
+    await Promise.all([cargarDashboard(), cargarSelects()]);
+  } catch (e) {
+    msg.textContent = "✗ " + e.message;
   }
 }
