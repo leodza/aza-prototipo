@@ -810,3 +810,14 @@ def test_corrida_inexistente(cliente):
     cab = {"Authorization": "Bearer " + d["access"]}
     assert cliente.get("/api/corrida/noexiste", headers=cab).status_code == 404
     assert cliente.post("/api/corrida/noexiste/captura", headers=cab).status_code == 409
+
+def test_filtro_por_origen(cliente):
+    d = _login(cliente, "dparedes")
+    cab = {"Authorization": "Bearer " + d["access"]}
+    todos = cliente.get("/api/inspecciones?tamano=200", headers=cab).json()
+    demo = cliente.get("/api/inspecciones?tamano=200&origen=historico_demo", headers=cab).json()
+    assert demo["total"] <= todos["total"]
+    assert all(i["origen"] == "historico_demo" for i in demo["items"])
+    # el filtro «corrida» agrupa las capturas del trefilado en vivo
+    vivo = cliente.get("/api/inspecciones?tamano=200&origen=corrida", headers=cab).json()
+    assert all(i["origen"].startswith("corrida") for i in vivo["items"])

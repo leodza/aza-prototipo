@@ -463,6 +463,7 @@ def dashboard(usuario: dict = Depends(requiere("operador", "supervisor", "admini
 def listar(desde: str | None = None, hasta: str | None = None, receta: str | None = None,
            lote: str | None = None, estado: str | None = None,
            operador: str | None = None,
+           origen: str | None = None,
            orden: str = "lote",
            pagina: int = Query(1, ge=1), tamano: int = Query(20, ge=1, le=200),
            usuario: dict = Depends(requiere("operador", "supervisor", "administrador", permiso="ver_historico"))):
@@ -482,6 +483,14 @@ def listar(desde: str | None = None, hasta: str | None = None, receta: str | Non
             q = q.where(db.Lote.codigo == lote)
         if estado:
             q = q.where(db.Inspeccion.estado == estado)
+        if origen:
+            # «corrida» agrupa todas las capturas del trefilado en vivo
+            if origen == "corrida":
+                q = q.where(db.Inspeccion.origen.like("corrida:%"))
+            elif origen == "camara":
+                q = q.where(db.Inspeccion.origen == "camara_simulada")
+            else:
+                q = q.where(db.Inspeccion.origen == origen)
         if operador:
             q = q.join(db.Usuario, db.Inspeccion.operador_id == db.Usuario.id).where(
                 or_(db.Usuario.username == operador, db.Usuario.nombre == operador))

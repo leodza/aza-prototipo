@@ -336,6 +336,7 @@ async function cargarHistorico(pagina = 1) {
   if ($("f-lote").value) q.set("lote", $("f-lote").value);
   if ($("f-estado").value) q.set("estado", $("f-estado").value);
   if ($("f-operador") && $("f-operador").value) q.set("operador", $("f-operador").value);
+  if ($("f-origen") && $("f-origen").value) q.set("origen", $("f-origen").value);
   try {
     const d = await api("/api/inspecciones?" + q);
     const criterio = d.orden === "fecha" ? "más recientes primero" : "lote → batch → fecha";
@@ -367,7 +368,7 @@ function paginaHist(delta) {
 function limpiarFiltros() {
   if (!confirm("¿Limpiar todos los filtros de la consulta?\n\nNo se borra ningún registro: " +
                "solo se restablecen los filtros al día de hoy.")) return;
-  ["f-receta", "f-lote", "f-estado", "f-operador"].forEach((id) => {
+  ["f-receta", "f-lote", "f-estado", "f-operador", "f-origen"].forEach((id) => {
     const el = $(id); if (el) el.value = "";
   });
   const hoy = hoyLocal();
