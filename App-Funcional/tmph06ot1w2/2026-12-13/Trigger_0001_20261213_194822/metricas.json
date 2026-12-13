@@ -1,0 +1,16 @@
+{
+  "total_frames": 16,
+  "scene": "oscura",
+  "mean_background": 4.5,
+  "first_exit_frame": 7,
+  "exit_confidence": "MEDIA (solo D)",
+  "circle_cx": 400.2,
+  "circle_cy": 250.0,
+  "circle_radius": 149.36,
+  "circle_method": "promedio_temporal",
+  "circle_support_frames": 6,
+  "angle_frame": 7,
+  "exit_angle_deg": 65.9,
+  "angle_confidence": "ALTA",
+  "diagnostic_path": "C:\\Users\\rootg\\Desktop\\Proyecto Robotic Systems Chile\\App-Funcional\\tmph06ot1w2\\2026-12-13\\Trigger_0001_20261213_194822\\resultado_analisis.png"
+}

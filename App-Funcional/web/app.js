@@ -1773,13 +1773,17 @@ function _actualizarTiempo(d) {
 }
 
 function programarCapturas() {
+  // Se encadena una captura detrás de otra: cada una tarda lo que tarda el
+  // pipeline, y recién cuando termina se espera el intervalo configurado.
+  clearTimeout(intervaloCaptura);
+  intervaloCaptura = setTimeout(tomarCaptura, 600);
+}
+
+function _siguienteCaptura() {
+  if (!corridaActual) return;
   const intervalo = Number($("live-intervalo").value) * 1000;
-  clearInterval(intervaloCaptura);
-  intervaloCaptura = setInterval(() => {
-    if (!corridaActual) return;
-    tomarCaptura();
-  }, intervalo);
-  setTimeout(tomarCaptura, 600);
+  clearTimeout(intervaloCaptura);
+  intervaloCaptura = setTimeout(tomarCaptura, intervalo);
 }
 
 async function tomarCaptura() {
@@ -1790,6 +1794,8 @@ async function tomarCaptura() {
     _actualizarTiempo(m.corrida);
     if (m.corrida.terminada) {
       await terminarCorrida();
+    } else {
+      _siguienteCaptura();
     }
   } catch (e) {
     // si la corrida terminó, se cierra sola
@@ -1808,9 +1814,23 @@ function pintarCaptura(m) {
   $("live-consejo").className = "live-consejo " + (m.estado === "aprobado" ? "" : m.gravedad === "alto" ? "mal" : "cerca");
   _setVelocidadUI(estado.velocidad);
 
+  // imagen del diagnóstico de esta captura (queda guardada con la inspección)
+  const img = $("live-imagen");
+  if (img) {
+    if (m.inspeccion_id) {
+      img.onerror = () => { img.hidden = true; $("live-imagen-sub").textContent = "Imagen del diagnóstico (no disponible)"; };
+      img.onload = () => { $("live-imagen-sub").textContent = `Imagen del diagnóstico · captura ${m.n}`; };
+      img.src = `/api/inspecciones/${m.inspeccion_id}/imagen?t=${Date.now()}`;
+      img.hidden = false;
+    } else {
+      img.hidden = true;
+    }
+  }
+
   // chapa de la fila
   $("live-tabla").insertAdjacentHTML("afterbegin", `
-    <tr>
+    <tr class="${m.inspeccion_id ? "fila-clic" : ""}"
+        ${m.inspeccion_id ? `onclick="verDetalle(${m.inspeccion_id})" title="Ver esta captura"` : ""}>
       <td class="mono">${m.n}</td>
       <td class="mono">${m.hora}</td>
       <td class="num mono">${num(m.transcurrido_s)}</td>
@@ -1897,7 +1917,7 @@ async function fijarVelocidad(valor) {
 }
 
 async function terminarCorrida() {
-  clearInterval(intervaloCaptura);
+  clearTimeout(intervaloCaptura);
   if (!corridaActual) return;
   const id = corridaActual;
   corridaActual = null;
@@ -1948,7 +1968,7 @@ function mostrarResumenCorrida(d) {
 
 function reiniciarCorrida() {
   corridaActual = null;
-  clearInterval(intervaloCaptura);
+  clearTimeout(intervaloCaptura);
   $("live-resumen").hidden = true;
   $("live-config").hidden = false;
   $("live-panel").hidden = true;
@@ -1958,7 +1978,7 @@ function reiniciarCorrida() {
 /* cerrar la corrida si se sale de la vista */
 function salirDeVivo(vistaNueva) {
   if (vistaNueva !== "en-vivo" && corridaActual) {
-    clearInterval(intervaloCaptura);
+    clearTimeout(intervaloCaptura);
     corridaActual = null;
     if ($("live-panel")) $("live-panel").hidden = true;
     if ($("live-config")) $("live-config").hidden = false;

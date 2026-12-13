@@ -1042,3 +1042,15 @@ tbody tr:hover { background: rgba(182, 242, 74, .055); }
   color: var(--texto-3);
 }
 .live-stats b { color: var(--texto); font-family: var(--mono); }
+
+.live-imagen img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+  margin-top: 8px;
+  border-radius: var(--radio-sm);
+  border: 1px solid var(--borde);
+  background: #05080a;
+}
+.live-imagen img[hidden] { display: none; }

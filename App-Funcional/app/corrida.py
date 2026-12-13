@@ -10,7 +10,9 @@ mediciones sí quedan en la base, con el origen «corrida:<id>».
 """
 from __future__ import annotations
 
+import os
 import random
+import shutil
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -18,7 +20,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 
-from . import db, simulador
+from . import almacenamiento, db, simulador
 
 VELOCIDAD_NOMINAL = 12.0
 GRADOS_POR_M_MIN = 2.8          # cuánto mueve el ángulo cada m/min
@@ -184,21 +186,55 @@ def capturar(corrida: Corrida) -> dict:
 
     objetivo = corrida.objetivo()
     carpeta = f"{db.CAPTURAS_DIR}/corrida_{corrida.id}_{len(corrida.capturas):03d}"
+    # Igual que en el simulador: si el arco cae en una zona ciega el pipeline
+    # no detecta el frame de salida. Se reintenta con un pequeño ajuste para
+    # que la captura tenga imagen y medición reales.
     medido = None
     duracion_ms = None
     confianza = None
-    try:
-        simulador.generar_rafaga(carpeta, desde=objetivo,
-                                 semilla=azar.randint(1, 10**6))
-        medido = simulador.medir_angulo(carpeta)      # devuelve un diccionario
-        duracion_ms = medido.get("duracion_ms")
-        confianza = medido.get("confianza")
-    except Exception:                      # noqa: BLE001
-        medido = None
+    for delta in (0, 12, -18):
+        try:
+            simulador.generar_rafaga(carpeta, desde=round((objetivo + delta) % 360, 1),
+                                     semilla=azar.randint(1, 10**6))
+            medido = simulador.medir_angulo(carpeta)  # devuelve un diccionario
+            duracion_ms = medido.get("duracion_ms")
+            confianza = medido.get("confianza")
+        except Exception:                  # noqa: BLE001
+            medido = None
+        if isinstance(medido, dict) and medido.get("angulo") is not None:
+            break
+
     if isinstance(medido, dict) and medido.get("angulo") is not None:
         angulo = float(medido["angulo"])
     else:
         angulo = float(objetivo)
+
+    # imagen del diagnóstico: se sube a S3 si hay almacenamiento, si no se
+    # conserva solo el PNG (los 16 BMP de la ráfaga se descartan)
+    imagen = None
+    clave_imagen = None
+    if isinstance(medido, dict) and medido.get("imagen"):
+        origen = medido["imagen"]
+        if not os.path.isabs(origen):
+            origen = os.path.abspath(origen)
+        try:
+            if almacenamiento.activo():
+                prefijo = f"corridas/{corrida.id}/{len(corrida.capturas) + 1:03d}"
+                archivos = [(os.path.join(carpeta, n), f"{prefijo}/{n}")
+                            for n in sorted(os.listdir(carpeta))
+                            if os.path.isfile(os.path.join(carpeta, n))]
+                almacenamiento.subir_carpeta(archivos)
+                clave_imagen = f"{prefijo}/resultado_analisis.png"
+                shutil.rmtree(carpeta, ignore_errors=True)
+            else:
+                destino = os.path.join(db.CAPTURAS_DIR,
+                                       f"corrida_{corrida.id}_{len(corrida.capturas) + 1:03d}.png")
+                shutil.copyfile(origen, destino)
+                imagen = destino
+                shutil.rmtree(carpeta, ignore_errors=True)
+        except Exception:                  # noqa: BLE001
+            import traceback
+            traceback.print_exc()
 
     minimo, maximo = corrida.minimo, corrida.maximo
     if minimo <= angulo <= maximo:
@@ -252,7 +288,7 @@ def capturar(corrida: Corrida) -> dict:
                     s.add(batch)
                     s.flush()
                 batch_id = batch.id
-            s.add(db.Inspeccion(
+            insp = db.Inspeccion(
                 receta_id=corrida.receta_id, lote_id=lote.id if lote else None,
                 batch_id=batch_id, operador_id=corrida.operador_id,
                 material=receta.materialidad if receta else None,
@@ -261,7 +297,11 @@ def capturar(corrida: Corrida) -> dict:
                 confianza=(confianza if confianza in ("ALTA", "MEDIA", "BAJA") else "ALTA"),
                 duracion_ms=duracion_ms or 1800,
                 velocidad_m_min=corrida.velocidad,
-            ))
+                imagen=imagen, imagen_clave=clave_imagen,
+            )
+            s.add(insp)
+            s.flush()
+            medicion["inspeccion_id"] = insp.id
             if estado == "rechazado":
                 s.add(db.Alarma(tipo="fuera_tolerancia", severidad="alta",
                                 mensaje=f"Ángulo {angulo:.1f}° fuera de rango en corrida "
