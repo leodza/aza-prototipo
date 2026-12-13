@@ -499,6 +499,8 @@ vinetas([
      "instante; el cambio tarda unos segundos en notarse en el material, como en la realidad."),
     ("Evolución. ", "El gráfico muestra cada captura como un punto: verde si quedó dentro de "
      "tolerancia, rojo si no. La franja verde es el rango de la receta."),
+    ("Imagen de cada captura. ", "Cada medición guarda su imagen de diagnóstico: se ve en la "
+     "tarjeta y queda almacenada con la inspección, en S3 cuando corre en la nube."),
     ("Al terminar. ", "El resumen indica capturas, aprobadas, rechazadas, metros de material "
      "perdidos, mejor racha y un veredicto sobre la ejecución."),
 ])
