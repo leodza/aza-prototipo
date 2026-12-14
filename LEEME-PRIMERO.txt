@@ -1,0 +1,93 @@
+========================================================================
+  AZA ANALYZER - PROYECTO COMPLETO
+  Sistema Web de Monitoreo y Trazabilidad del Trefilado
+  Aceros AZA · Robotic Systems Chile
+========================================================================
+
+QUÉ VIENE EN ESTE PAQUETE
+------------------------------------------------------------------------
+  App-Funcional\    La aplicación (código, interfaz, base de datos y evidencias)
+  APP-AZA\          Proyecto de referencia de la planta (pipeline de visión)
+  documentos\       Manual de uso, plan de mantención, presentación, guion,
+                    arquitectura de datos e informe de pruebas de carga
+  ES3-informe tecnico\  Informe de gestión ES3
+  ES2-Informe\      Informe ES2
+
+CÓMO LEVANTARLO EN UN NOTEBOOK NUEVO
+------------------------------------------------------------------------
+  Requisito: Python 3.12 o superior (https://www.python.org/downloads/)
+             Al instalar, marcar "Add python.exe to PATH".
+
+  Paso 1.  Descomprimir este paquete en una carpeta, por ejemplo:
+              C:\AZA\Proyecto Robotic Systems Chile
+
+  Paso 2.  Entrar a la carpeta App-Funcional y ejecutar:
+              INSTALAR.bat
+           Crea un entorno de Python sólo para el proyecto e instala las
+           librerías (OpenCV, FastAPI, SQLAlchemy...). Tarda 3 a 6 minutos
+           y necesita internet.
+
+  Paso 3.  Ejecutar:
+              INICIAR.bat
+           Abre el servidor y la aplicación en el navegador:
+              http://127.0.0.1:8000
+
+CÓMO ENTRAR
+------------------------------------------------------------------------
+  Usuario        Contraseña   Rol
+  ------------   ----------   -----------------
+  dparedes       1234         Administrador
+  jsarabia       1234         Supervisor
+  ldaza          1234         Operador
+  servicio       1234         Integrador (sistema de visión)
+
+  Se puede entrar con el usuario, con el correo o con el nombre completo.
+
+QUÉ TRAE LA BASE DE DATOS
+------------------------------------------------------------------------
+  · 349 inspecciones de demostración repartidas en el histórico
+  · 6 recetas con sus tolerancias, 7 materiales y 6 lotes
+  · Alarmas, bitácora de auditoría y configuración del sistema
+
+  La base es un archivo SQLite: App-Funcional\data\aza.db
+  Al arrancar, la aplicación crea automáticamente las tablas y columnas
+  que falten, sin borrar datos.
+
+RECORRIDO RECOMENDADO PARA LA DEMOSTRACIÓN
+------------------------------------------------------------------------
+  1. Login          → muestra la identidad de Aceros AZA
+  2. Dashboard      → indicadores del turno y última medición
+  3. En vivo        → iniciar una corrida de 60 s con velocidad 22,
+                      ver el consejo "bajá 6 m/min", corregir y observar
+                      cómo el ángulo vuelve a tolerancia. Cada captura
+                      guarda su imagen de diagnóstico.
+  4. Histórico      → filtrar por Origen = "En vivo" y abrir una captura
+  5. Alarmas        → revisar una y cerrarla con su solución
+  6. Estadísticas   → comparar dos operadores y abrir una ficha
+  7. Informe        → generar el informe semanal con variación
+  8. Importar       → descargar la plantilla, subir un Excel y ver la
+                      validación fila por fila
+  9. Respaldos      → crear una copia y compararla con otra
+
+SI ALGO NO ARRANCA
+------------------------------------------------------------------------
+  · "Python no se reconoce..."   → reinstalar Python marcando "Add to PATH".
+  · "Dirección en uso" al iniciar → hay otro servidor abierto; cerrar la
+                                     ventana anterior o finalizar python.exe.
+  · La página no carga           → esperar 10 segundos y recargar con Ctrl+F5.
+  · Error al instalar librerías  → revisar la conexión a internet y volver a
+                                     ejecutar INSTALAR.bat.
+
+NOTA SOBRE LA NUBE
+------------------------------------------------------------------------
+  El despliegue en AWS se hizo sobre un laboratorio de AWS Academy que se
+  apaga al terminar la sesión. Para volver a publicarlo hay que arrancar el
+  laboratorio y ejecutar:
+      python deploy\desplegar_aws.py crear --si
+  La aplicación funciona igual en local, sin nube.
+
+========================================================================
+  Proyecto Integrado · INACAP Santiago Centro · Diciembre de 2026
+  Leonardo Daza · José Sarabia · Daniel Paredes
+  Docente: Armin Vladimir Brun Rüth
+========================================================================
